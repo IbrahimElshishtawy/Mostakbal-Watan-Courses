@@ -68,17 +68,20 @@ function loadScript(src) {
 
 /**
  * Safely executes Python code inside Skulpt in the browser sandbox.
+ * Accurately decouples interactive user input time from CPU execution limit.
  * @param {string} pythonCode
  * @param {object} options
- * @param {number} [options.timeoutMs=3000] - Infinite loop prevention
+ * @param {number} [options.timeoutMs=10000] - Infinite loop prevention
  * @param {function} [options.onOutput] - Real-time stdout stream
+ * @param {function} [options.onInput] - Interactive prompt resolver
  * @returns {Promise<{ output: string, error: string | null, executionTimeMs: number }>}
  */
-export async function runPythonCode(pythonCode, { timeoutMs = 3500, onOutput = null, onInput = null } = {}) {
+export async function runPythonCode(pythonCode, { timeoutMs = 10000, onOutput = null, onInput = null } = {}) {
   await ensurePythonRuntime();
 
   let outputBuffer = "";
   const startTime = performance.now();
+  let totalInputTimeMs = 0;
 
   const handleOut = (text) => {
     outputBuffer += text;
@@ -98,16 +101,78 @@ export async function runPythonCode(pythonCode, { timeoutMs = 3500, onOutput = n
     return window.Sk.builtinFiles["files"][file];
   };
 
-  const handleInput = onInput || ((promptText) => {
-    return window.prompt(promptText || "أدخل القيمة المطلوبة لبرنامج بايثون:") || "";
-  });
+  let activeTimeoutTimer = null;
+  let remainingTimeoutMs = timeoutMs;
+  let lastResumeTime = performance.now();
+  let timeoutRejectFn = null;
+
+  const pauseTimeout = () => {
+    if (activeTimeoutTimer) {
+      clearTimeout(activeTimeoutTimer);
+      activeTimeoutTimer = null;
+    }
+    const elapsed = performance.now() - lastResumeTime;
+    remainingTimeoutMs = Math.max(0, remainingTimeoutMs - elapsed);
+  };
+
+  const resumeTimeout = () => {
+    lastResumeTime = performance.now();
+    if (timeoutRejectFn) {
+      activeTimeoutTimer = setTimeout(() => {
+        timeoutRejectFn(new Error("TimeoutError: استغرق تنفيذ الكود وقتاً أطول من المسموح (تأكد من عدم وجود حلقة لا نهائية Infinite Loop)."));
+      }, Math.max(remainingTimeoutMs, 1000));
+    }
+  };
+
+  const handleInput = (promptText) => {
+    pauseTimeout();
+    const inputStart = performance.now();
+    let val = "";
+    try {
+      if (typeof onInput === "function") {
+        val = onInput(promptText);
+      } else {
+        val = window.prompt(promptText || "أدخل القيمة المطلوبة لبرنامج بايثون:") || "";
+      }
+    } finally {
+      const inputDuration = performance.now() - inputStart;
+      totalInputTimeMs += inputDuration;
+
+      // Echo prompt and user response to output buffer so terminal displays natural conversation
+      if (promptText) {
+        handleOut(promptText);
+      }
+      handleOut(val + "\n");
+
+      // Shift Skulpt internal execution timestamps so input waiting is not penalized
+      if (window.Sk) {
+        if (window.Sk.execStart instanceof Date) {
+          window.Sk.execStart = new Date(window.Sk.execStart.getTime() + inputDuration);
+        } else if (typeof window.Sk.execStart === "number") {
+          window.Sk.execStart += inputDuration;
+        }
+
+        if (window.Sk.lastYield instanceof Date) {
+          window.Sk.lastYield = new Date(window.Sk.lastYield.getTime() + inputDuration);
+        } else if (typeof window.Sk.lastYield === "number") {
+          window.Sk.lastYield += inputDuration;
+        }
+      }
+
+      resumeTimeout();
+    }
+    return val;
+  };
+
+  const hasInput = pythonCode && /\binput\s*\(/.test(pythonCode);
+  const effectiveExecLimit = hasInput ? Math.max(timeoutMs, 60000) : timeoutMs;
 
   window.Sk.configure({
     output: handleOut,
     read: builtinRead,
     inputfun: handleInput,
     inputfunTakesPrompt: true,
-    execLimit: timeoutMs,
+    execLimit: effectiveExecLimit,
     killableWhile: true,
     __future__: window.Sk.python3
   });
@@ -119,16 +184,23 @@ export async function runPythonCode(pythonCode, { timeoutMs = 3500, onOutput = n
       return window.Sk.importMainWithBody("<stdin>", false, sanitizedCode, true);
     });
 
-    // Enforce strict client-side timeout promise race
+    // Enforce strict client-side timeout promise race decoupled from user input
     const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => {
+      timeoutRejectFn = reject;
+      lastResumeTime = performance.now();
+      activeTimeoutTimer = setTimeout(() => {
         reject(new Error("TimeoutError: استغرق تنفيذ الكود وقتاً أطول من المسموح (تأكد من عدم وجود حلقة لا نهائية Infinite Loop)."));
-      }, timeoutMs);
+      }, remainingTimeoutMs);
     });
 
     await Promise.race([promise, timeoutPromise]);
 
-    const executionTimeMs = Math.round(performance.now() - startTime);
+    if (activeTimeoutTimer) {
+      clearTimeout(activeTimeoutTimer);
+      activeTimeoutTimer = null;
+    }
+
+    const executionTimeMs = Math.max(1, Math.round(performance.now() - startTime - totalInputTimeMs));
     return {
       output: outputBuffer,
       error: null,
@@ -136,7 +208,11 @@ export async function runPythonCode(pythonCode, { timeoutMs = 3500, onOutput = n
     };
 
   } catch (err) {
-    const executionTimeMs = Math.round(performance.now() - startTime);
+    if (activeTimeoutTimer) {
+      clearTimeout(activeTimeoutTimer);
+      activeTimeoutTimer = null;
+    }
+    const executionTimeMs = Math.max(1, Math.round(performance.now() - startTime - totalInputTimeMs));
     const rawError = err.toString();
     const cleanError = cleanPythonErrorMessage(rawError);
 
@@ -154,7 +230,7 @@ export async function runPythonCode(pythonCode, { timeoutMs = 3500, onOutput = n
 function cleanPythonErrorMessage(errStr) {
   if (!errStr) return "حدث خطأ غير معروف أثناء تشغيل الكود.";
 
-  if (errStr.includes("TimeoutError") || errStr.includes("TimeLimitExceeded")) {
+  if (errStr.includes("TimeoutError") || errStr.includes("TimeLimitExceeded") || errStr.includes("TimeLimitError")) {
     return "⏱️ استغرق الكود وقتاً أطول من المسموح (تأكد من عدم وجود حلقة تكرار لا نهائية Infinite Loop).";
   }
 

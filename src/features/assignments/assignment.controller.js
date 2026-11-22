@@ -42,7 +42,7 @@ import { GROUPS } from "../../core/constants.js";
 import { triggerPrintReport } from "../exams/components/exam-report.component.js";
 import { renderAssignmentPrintableReport } from "./components/assignment-report.component.js";
 import { normalizeAssignmentGrade, formatAssignmentGradeDisplay } from "./assignment.service.js?v=3.6.6";
-import { runPythonCode, ensurePythonRuntime } from "../python-adventure/python-adventure-runtime.js";
+import { runPythonCode, ensurePythonRuntime } from "../python-adventure/python-adventure-runtime.js?v=3.6.6";
 import { detectAndSanitizePythonCode } from "../../shared/utils/python-sanitizer.js";
 
 // Internal debounce helper
@@ -510,7 +510,7 @@ if __name__ == "__main__":
       try {
         let outputBuffer = "";
         const res = await runPythonCode(code, {
-          timeoutMs: 4000,
+          timeoutMs: 15000,
           onOutput: (stream) => {
             outputBuffer = stream;
             if (stdoutEl) stdoutEl.textContent = stream;
