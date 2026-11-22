@@ -417,6 +417,14 @@ export function renderStudentTasksCenter({
                       </small>
                     </div>
 
+                    ${heroSubmission.fileUrl ? `
+                      <div class="status-banner-file mt-2 p-2 rounded-lg bg-cyan-950/40 border border-cyan-500/20 flex items-center justify-between text-xs">
+                        <span class="text-slate-300 flex items-center gap-2"><i class="fa-solid fa-paperclip text-brand-cyan"></i> الملف المرفق مع الحل:</span>
+                        <a href="${escapeHtml(heroSubmission.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline text-brand-cyan font-mono py-0.5 px-2">
+                          <i class="fa-solid fa-download ml-1"></i> تحميل / استعراض
+                        </a>
+                      </div>
+                    ` : ""}
                     ${isHeroGraded && heroSubmission.feedback ? `
                       <div class="status-banner-feedback">
                         <i class="fa-solid fa-chalkboard-user text-emerald-400"></i>
@@ -561,6 +569,28 @@ export function renderStudentTasksCenter({
                     <div class="submission-verify-notice ${isHeroExpired ? 'submission-expired-notice' : ''}">
                       <i class="fa-solid ${isHeroExpired ? 'fa-triangle-exclamation text-rose-400' : 'fa-circle-check text-brand-cyan'}"></i>
                       <span>${isHeroExpired ? "تم إغلاق إمكانية تسليم الحلول لهذا التكليف نظراً لانقضاء المهلة الزمنية المحددة من قبل المحاضر." : (isHeroSubmitted ? "يمكنك اختبار الكود في الكونسول ثم الضغط على الزر أدناه لتحديث واعتماد الكود المسلم مباشرة." : "تأكد من تجربة وتشغيل الكود في الكونسول وظهور النتائج المطلوبة بنجاح قبل الاعتماد النهائي.")}</span>
+                    </div>
+
+                    <!-- File Attachment Option (Code File or Screenshot) -->
+                    <div class="submission-file-attach-card mb-3" id="heroFileAttachBox">
+                      <input type="file" id="heroTaskFileInput" class="d-none" accept=".py,.txt,.png,.jpg,.jpeg,.pdf,.zip" />
+                      <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-dashed border-cyan-500/30 bg-slate-900/50 text-xs">
+                        <div class="flex items-center gap-2 overflow-hidden">
+                          <i class="fa-solid fa-cloud-arrow-up text-brand-cyan text-sm shrink-0"></i>
+                          <span id="heroAttachedFileName" class="text-slate-300 truncate">
+                            ${heroSubmission?.fileUrl ? `يوجد ملف مرفق مسبقاً • يمكنك تغييره` : "إرفاق ملف Python أو سكرين شوت (اختياري)"}
+                          </span>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <button type="button" class="btn btn-sm btn-secondary text-xs py-1 px-2.5" id="btnChooseHeroFile" ${isHeroExpired ? 'disabled' : ''}>
+                            <i class="fa-solid fa-folder-open ml-1"></i>
+                            <span>${heroSubmission?.fileUrl ? "تغيير الملف" : "اختيار ملف"}</span>
+                          </button>
+                          <button type="button" class="btn btn-sm text-rose-400 py-1 px-1.5 d-none" id="btnRemoveHeroFile" title="إلغاء الملف المرفق">
+                            <i class="fa-solid fa-xmark"></i>
+                          </button>
+                        </div>
+                      </div>
                     </div>
 
                     <button type="button" class="btn-submit-assignment ${isHeroExpired ? 'btn-disabled-expired' : ''}" id="btnSubmitHeroAssignment" data-assignment-id="${escapeHtml(heroTask.id)}" ${isHeroExpired ? 'disabled' : ''}>

@@ -377,19 +377,23 @@ export const ExamService = {
       // Check duplicate result & return existing result smoothly
       const resultDocId = `${examId}_${uid}`;
       const resultRef = doc(db, COLLECTIONS.RESULTS, resultDocId);
-      const existingRes = await getDoc(resultRef);
-      if (existingRes.exists()) {
-        const existingData = existingRes.data();
-        return {
-          id: resultDocId,
-          score: existingData.score ?? existingData.mcqScore ?? 0,
-          total: existingData.total ?? 0,
-          mcqScore: existingData.mcqScore ?? 0,
-          status: existingData.status ?? "graded",
-          wrongAnswers: existingData.wrongAnswers || [],
-          alreadySubmitted: true,
-          ...existingData
-        };
+      try {
+        const existingRes = await getDoc(resultRef);
+        if (existingRes.exists()) {
+          const existingData = existingRes.data();
+          return {
+            id: resultDocId,
+            score: existingData.score ?? existingData.mcqScore ?? 0,
+            total: existingData.total ?? 0,
+            mcqScore: existingData.mcqScore ?? 0,
+            status: existingData.status ?? "graded",
+            wrongAnswers: existingData.wrongAnswers || [],
+            alreadySubmitted: true,
+            ...existingData
+          };
+        }
+      } catch (dupErr) {
+        console.warn("Existing result check non-blocking warning:", dupErr?.message || dupErr);
       }
 
       // Fetch full exam to evaluate correct answers

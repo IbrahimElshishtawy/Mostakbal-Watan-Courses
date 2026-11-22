@@ -306,21 +306,27 @@ export const AssignmentService = {
         submittedAt: serverTimestamp()
       };
 
-      // Write to target subcollection with timeout protection
+      // Write to authoritative top-level collection first (guaranteed permitted by security rules)
       const legacyDocId = `${studentUid}_${assignmentId}`;
-      const writePromise = Promise.all([
-        setDoc(
-          doc(db, COLLECTIONS.ASSIGNMENTS, assignmentId, COLLECTIONS.SUBMISSIONS, studentUid),
-          submissionPayload,
-          { merge: true }
-        ),
-        setDoc(doc(db, COLLECTIONS.SUBMISSIONS, legacyDocId), submissionPayload, { merge: true })
-      ]);
+      const saveTopLevelPromise = setDoc(
+        doc(db, COLLECTIONS.SUBMISSIONS, legacyDocId),
+        submissionPayload,
+        { merge: true }
+      );
+
+      // Best-effort write to subcollection in parallel (never blocks or fails submission)
+      const saveSubcollectionPromise = setDoc(
+        doc(db, COLLECTIONS.ASSIGNMENTS, assignmentId, COLLECTIONS.SUBMISSIONS, studentUid),
+        submissionPayload,
+        { merge: true }
+      ).catch((subErr) => {
+        console.warn("Subcollection submission non-blocking write notice:", subErr?.message || subErr);
+      });
 
       await Promise.race([
-        writePromise,
+        Promise.all([saveTopLevelPromise, saveSubcollectionPromise]),
         new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("استغرقت عملية التسليم وقتاً أطول من المتوقع، يرجى التحقق من اتصال الإنترنت والمحاولة ثانية.")), 12000)
+          setTimeout(() => reject(new Error("استغرقت عملية التسليم وقتاً أطول من المتوقع، يرجى التحقق من اتصال الإنترنت والمحاولة ثانية.")), 20000)
         )
       ]);
 
@@ -432,13 +438,17 @@ export const AssignmentService = {
     }
 
     try {
-      // 1. Update subcollection: /assignments/{id}/submissions/{studentUid}
-      const subDocRef = doc(db, COLLECTIONS.ASSIGNMENTS, assignmentId, COLLECTIONS.SUBMISSIONS, studentUid);
-      await setDoc(subDocRef, gradingUpdate, { merge: true });
-
-      // 2. Update legacy top-level doc: /submissions/{studentUid}_{assignmentId}
+      // 1. Update authoritative legacy top-level doc: /submissions/{studentUid}_{assignmentId}
       const legacyDocId = `${studentUid}_${assignmentId}`;
       await setDoc(doc(db, COLLECTIONS.SUBMISSIONS, legacyDocId), gradingUpdate, { merge: true });
+
+      // 2. Best-effort update to subcollection: /assignments/{id}/submissions/{studentUid}
+      try {
+        const subDocRef = doc(db, COLLECTIONS.ASSIGNMENTS, assignmentId, COLLECTIONS.SUBMISSIONS, studentUid);
+        await setDoc(subDocRef, gradingUpdate, { merge: true });
+      } catch (subErr) {
+        console.warn("Subcollection grading write non-blocking notice:", subErr?.message || subErr);
+      }
 
       return {
         success: true,

@@ -318,8 +318,14 @@ export function renderStudentExamCenter({
                 </div>
                 <h3 class="readiness-main-title">لا توجد امتحانات نشطة مفتوحة للبدء حالياً</h3>
                 <p class="readiness-sub-desc">
-                  أنت على اطلاع تام بكافة متطلباتك الامتحانية. راجع قائمة الامتحانات المجدولة القادمة أدناه أو تصفح سجل نتائجك المعتمدة.
+                  أنت على اطلاع تام بكافة متطلباتك الامتحانية. إذا كنت تبحث عن الواجبات والتكليفات البرمجية، يمكنك الانتقال مباشرة لقسم التاسكات والواجبات.
                 </p>
+                <div class="mt-3 flex items-center gap-2 flex-wrap">
+                  <button type="button" class="btn btn-sm btn-primary font-bold" id="btnGoToTasksFromExamCenter">
+                    <i class="fa-solid fa-laptop-code ml-1"></i>
+                    <span>الانتقال إلى قسم التاسكات والواجبات البرمجية 🚀</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

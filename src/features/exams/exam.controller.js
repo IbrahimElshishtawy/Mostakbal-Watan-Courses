@@ -247,6 +247,11 @@ export const ExamController = {
         });
       });
 
+      // Quick jump to tasks if looking for programming assignments
+      container.querySelector("#btnGoToTasksFromExamCenter")?.addEventListener("click", () => {
+        document.querySelector('button[data-section="tasks"]')?.click();
+      });
+
       // 6. Bind Tab Pills Navigation
       container.querySelectorAll("[data-exam-tab]").forEach((tabBtn) => {
         tabBtn.addEventListener("click", () => {

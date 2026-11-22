@@ -142,6 +142,49 @@ export const AssignmentController = {
    * Binds all interactive events for the Student Tasks Center (Image 2.html).
    */
   bindStudentTasksCenterEvents(container, currentStudent, relevantAssignments, submissionsMap) {
+    const heroSection = container.querySelector("#heroActiveAssignmentSection");
+    const btnSubmitHero = container.querySelector("#btnSubmitHeroAssignment");
+    const currentAssignmentId = btnSubmitHero?.getAttribute("data-assignment-id") || heroSection?.getAttribute("data-hero-task-id");
+
+    // File Attachment Handler
+    let selectedHeroFile = null;
+    const fileInput = container.querySelector("#heroTaskFileInput");
+    const btnChooseFile = container.querySelector("#btnChooseHeroFile");
+    const btnRemoveFile = container.querySelector("#btnRemoveHeroFile");
+    const attachedFileName = container.querySelector("#heroAttachedFileName");
+
+    btnChooseFile?.addEventListener("click", () => {
+      fileInput?.click();
+    });
+
+    fileInput?.addEventListener("change", () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+
+      if (file.size > 20 * 1024 * 1024) {
+        showToast("حجم الملف يتجاوز الحد المسموح به (20 ميجابايت) ⚠️", "error");
+        fileInput.value = "";
+        return;
+      }
+
+      selectedHeroFile = file;
+      if (attachedFileName) {
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+        attachedFileName.innerHTML = `<span class="text-emerald-400 font-bold font-mono">📎 ${escapeHtml(file.name)}</span> <span class="text-slate-400 text-[11px]">(${sizeMb} MB)</span>`;
+      }
+      btnRemoveFile?.classList.remove("d-none");
+      showToast(`تم إرفاق الملف: ${file.name} ✅`, "success");
+    });
+
+    btnRemoveFile?.addEventListener("click", () => {
+      selectedHeroFile = null;
+      if (fileInput) fileInput.value = "";
+      if (attachedFileName) {
+        attachedFileName.textContent = "إرفاق ملف Python أو سكرين شوت (اختياري)";
+      }
+      btnRemoveFile.classList.add("d-none");
+    });
+
     // 1. Starter Code Download Handler
     // 1. Starter Code Download Handler (Dynamic per active task)
     const btnDownloadStarter = container.querySelector("#btnDownloadStarterCode");
@@ -247,8 +290,6 @@ if __name__ == "__main__":
     const heroFormWrap = container.querySelector("#heroSubmissionFormWrap");
     const btnCopySubmitted = container.querySelector("#btnCopySubmittedCode");
     const previewCodePre = container.querySelector("#previewSubmittedCodePre");
-
-    const currentAssignmentId = btnSubmitHero?.getAttribute("data-assignment-id") || heroSection?.getAttribute("data-hero-task-id");
 
     // Preload Skulpt in background
     ensurePythonRuntime().catch((err) => {
@@ -551,16 +592,20 @@ if __name__ == "__main__":
       }
 
       const code = (codeEditor?.value || "").trim();
-      if (!code) {
-        showToast("يرجى كتابة كود الحل في المحرر وتجربته قبل التسليم ⚠️", "warning");
+      const hasFile = Boolean(selectedHeroFile);
+
+      if (!code && !hasFile) {
+        showToast("يرجى كتابة كود الحل في المحرر أو إرفاق ملف للحل قبل التسليم ⚠️", "warning");
         codeEditor?.focus();
         return;
       }
 
-      const stripped = code.replace(/#.*$/gm, "").replace(/"""[\s\S]*?"""/g, "").replace(/'''[\s\S]*?'''/g, "").trim();
-      if (!stripped) {
-        showToast("الكود يحتوي فقط على تعليقات! يرجى كتابة كود بايثون الفعلي المطلوب للتكليف ⚠️", "warning");
-        return;
+      if (code && !hasFile) {
+        const stripped = code.replace(/#.*$/gm, "").replace(/"""[\s\S]*?"""/g, "").replace(/'''[\s\S]*?'''/g, "").trim();
+        if (!stripped) {
+          showToast("الكود يحتوي فقط على تعليقات! يرجى كتابة كود بايثون الفعلي المطلوب للتكليف أو إرفاق ملف الحل ⚠️", "warning");
+          return;
+        }
       }
 
       const originalText = isHeroSubmitted ? "تحديث واعتماد الكود المسلم 🚀" : "تسليم واعتماد الكود للتقييم 🚀";
@@ -572,13 +617,13 @@ if __name__ == "__main__":
           btnSubmitText.innerHTML = `<span class="spinner" style="width:14px;height:14px;border-width:2px;display:inline-block;vertical-align:middle;margin-left:6px;"></span> جاري تسليم واعتماد الكود... 🚀`;
         }
 
-        // 15-second safety timeout so network issues never hang the button indefinitely
+        // 25-second safety timeout so slow mobile uploads never hang indefinitely
         const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("استغرقت عملية التسليم وقتاً أطول من المتوقع، يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.")), 15000)
+          setTimeout(() => reject(new Error("استغرقت عملية التسليم وقتاً أطول من المتوقع، يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.")), 25000)
         );
 
         const result = await Promise.race([
-          AssignmentService.submitTask(assignmentId, code, null),
+          AssignmentService.submitTask(assignmentId, code, selectedHeroFile),
           timeoutPromise
         ]);
 
@@ -619,7 +664,7 @@ if __name__ == "__main__":
         showToast("تم تسليم واعتماد الكود البرمجي بنجاح وحفظه في حسابك الأكاديمي! 🎉", "success");
 
         // Immediately update Student Tasks Center with active task in submitted state
-        const activeTask = relevantAssignments.find((a) => a.id === assignmentId) || heroTask;
+        const activeTask = relevantAssignments.find((a) => a.id === assignmentId) || relevantAssignments[0];
         setHtml(
           container,
           renderStudentTasksCenter({
