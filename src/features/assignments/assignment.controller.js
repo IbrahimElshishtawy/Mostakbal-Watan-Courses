@@ -278,8 +278,6 @@ if __name__ == "__main__":
     const execTimeText = container.querySelector("#heroExecutionTimeText");
     const consoleWelcome = container.querySelector("#heroConsoleWelcome");
     const btnToggleExpand = container.querySelector("#btnToggleWorkspaceExpand");
-    const heroSection = container.querySelector("#heroActiveAssignmentSection");
-    const btnSubmitHero = container.querySelector("#btnSubmitHeroAssignment");
     const btnSubmitText = container.querySelector("#btnSubmitHeroAssignmentText");
     const tabShowEditor = container.querySelector("#tabShowEditor");
     const tabShowConsole = container.querySelector("#tabShowConsole");
