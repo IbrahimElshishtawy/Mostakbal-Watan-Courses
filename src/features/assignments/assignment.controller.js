@@ -1,21 +1,21 @@
-import { AssignmentService, getAllSubmissions, getAllAssignments } from "./assignment.service.js?v=3.5.3";
-import { assignmentState } from "./assignment.state.js?v=3.5.3";
+import { AssignmentService, getAllSubmissions, getAllAssignments } from "./assignment.service.js?v=3.6.6";
+import { assignmentState } from "./assignment.state.js?v=3.6.6";
 import {
   renderStudentAssignmentCard,
   renderStudentAssignmentSkeletonGrid,
   renderTeacherAssignmentCard,
   formatAssignmentContent
-} from "./components/assignment-card.component.js?v=3.5.3";
+} from "./components/assignment-card.component.js?v=3.6.6";
 import {
   renderAssignmentDetailsModal,
   renderAssignmentDetailsContent,
   ASSIGNMENT_DETAILS_MODAL_ID
-} from "./components/assignment-details-modal.component.js?v=3.5.3";
+} from "./components/assignment-details-modal.component.js?v=3.6.6";
 import {
   renderAssignmentEvaluationModal,
   renderAssignmentEvaluationContent,
   ASSIGNMENT_EVALUATION_MODAL_ID
-} from "./components/assignment-evaluation-modal.component.js?v=3.5.3";
+} from "./components/assignment-evaluation-modal.component.js?v=3.6.6";
 import { bindFileUploadZone } from "../../shared/components/FileUpload/file-upload.component.js";
 import { openModal, closeModal, renderModal } from "../../shared/components/Modal/modal.component.js";
 import { showConfirmDialog } from "../../shared/components/ConfirmDialog/confirm-dialog.component.js";
@@ -41,7 +41,7 @@ import { auth } from "../../core/firebase.js";
 import { GROUPS } from "../../core/constants.js";
 import { triggerPrintReport } from "../exams/components/exam-report.component.js";
 import { renderAssignmentPrintableReport } from "./components/assignment-report.component.js";
-import { normalizeAssignmentGrade, formatAssignmentGradeDisplay } from "./assignment.service.js?v=3.5.3";
+import { normalizeAssignmentGrade, formatAssignmentGradeDisplay } from "./assignment.service.js?v=3.6.6";
 import { runPythonCode, ensurePythonRuntime } from "../python-adventure/python-adventure-runtime.js";
 import { detectAndSanitizePythonCode } from "../../shared/utils/python-sanitizer.js";
 
@@ -470,7 +470,7 @@ if __name__ == "__main__":
 
     // Run Code in Console
     btnRunCode?.addEventListener("click", async () => {
-      const code = (codeEditor?.value || "").trim();
+      let code = (codeEditor?.value || "").trim();
       if (!code) {
         showToast("يرجى كتابة كود بايثون في المحرر أولاً قبل التشغيل ⚠️", "warning");
         codeEditor?.focus();
@@ -499,7 +499,7 @@ if __name__ == "__main__":
       const { sanitizedCode, corrections, hasChanges } = detectAndSanitizePythonCode(code);
       if (hasChanges) {
         code = sanitizedCode;
-        if (editor) editor.value = sanitizedCode;
+        if (codeEditor) codeEditor.value = sanitizedCode;
         showToast(
           `💡 تم تحسين الكود للموبايل تلقائياً: ${corrections.join("، ")} ليتوافق مع بايثون.`,
           "info",
@@ -606,6 +606,7 @@ if __name__ == "__main__":
         }
       }
 
+      const isHeroSubmitted = Boolean(submissionsMap?.get(assignmentId));
       const originalText = isHeroSubmitted ? "تحديث واعتماد الكود المسلم 🚀" : "تسليم واعتماد الكود للتقييم 🚀";
 
       try {
@@ -1101,7 +1102,7 @@ if __name__ == "__main__":
           console.warn("Direct assignments fetch warning, defaulting to empty list:", err);
           return [];
         }),
-        import("../students/students.service.js?v=3.5.3").then((m) => m.StudentsService.getAllStudents()).catch(() => []),
+        import("../students/students.service.js?v=3.6.6").then((m) => m.StudentsService.getAllStudents()).catch(() => []),
         fetchSubmissions.catch((err) => {
           console.warn("Direct submissions fetch warning, defaulting to empty list:", err);
           return [];
@@ -2269,7 +2270,7 @@ if __name__ == "__main__":
     const updateCountdowns = () => {
       const els = document.querySelectorAll("[data-countdown-deadline]");
       if (els.length === 0) return;
-      import("./components/assignment-card.component.js?v=3.5.3").then(({ formatLiveCountdown }) => {
+      import("./components/assignment-card.component.js?v=3.6.6").then(({ formatLiveCountdown }) => {
         els.forEach((el) => {
           const deadline = el.getAttribute("data-countdown-deadline");
           el.textContent = formatLiveCountdown(deadline);
@@ -2461,7 +2462,7 @@ if __name__ == "__main__":
         termOutput.innerHTML = `<div class="p-2.5 rounded-lg bg-black text-cyan-300 font-mono text-xs">⏳ جاري تنفيذ الكود داخل محرك بايثون...</div>`;
 
         try {
-          const { runPythonCode } = await import("../python-adventure/python-adventure-runtime.js?v=3.5.3");
+          const { runPythonCode } = await import("../python-adventure/python-adventure-runtime.js?v=3.6.6");
           const runRes = await runPythonCode(rawAnswer);
           if (runRes.error) {
             termOutput.innerHTML = `

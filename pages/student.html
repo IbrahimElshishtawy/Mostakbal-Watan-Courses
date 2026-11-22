@@ -246,8 +246,8 @@
       const ts = Date.now();
       // Lazy feature loaders with promise caching
       const lazyLoaders = {
-        exams: () => import(`../src/features/exams/exam.controller.js?v=3.6.5&t=${ts}`).then((m) => m.ExamController),
-        tasks: () => import(`../src/features/assignments/assignment.controller.js?v=3.6.5&t=${ts}`).then((m) => m.AssignmentController),
+        exams: () => import(`../src/features/exams/exam.controller.js?v=3.6.6&t=${ts}`).then((m) => m.ExamController),
+        tasks: () => import(`../src/features/assignments/assignment.controller.js?v=3.6.6&t=${ts}`).then((m) => m.AssignmentController),
         adventure: () => import(`../src/features/python-adventure/python-adventure.controller.js?v=3.6.4&t=${ts}`).then((m) => m.PythonAdventureController),
         problemSolving: () => import(`../src/features/problem-solving/problem-solving.controller.js?v=3.5.8&t=${ts}`).then((m) => m.ProblemSolvingController),
         leaderboard: () => import(`../src/features/leaderboard/leaderboard.controller.js?v=3.6.2&t=${ts}`).then((m) => m.LeaderboardController),
@@ -274,7 +274,13 @@
           } else if (tabId === "exams") {
             lazyLoaders.exams().then((ctrl) => ctrl.loadStudentExams("examListContainer", student));
           } else if (tabId === "tasks") {
-            lazyLoaders.tasks().then((ctrl) => ctrl.loadStudentAssignments("taskListContainer", student));
+            lazyLoaders.tasks()
+              .then((ctrl) => ctrl.loadStudentAssignments("taskListContainer", student))
+              .catch((err) => {
+                console.error("Failed to load tasks controller:", err);
+                const el = document.getElementById("taskListContainer");
+                if (el) el.innerHTML = `<div class="p-8 text-center text-rose-400 font-bold">تعذر تحميل الواجبات والتكليفات: ${err.message || err}</div>`;
+              });
           } else if (tabId === "attendance") {
             AttendanceController.loadStudentAttendance("attendanceContainer", student);
           } else if (tabId === "python-adventure") {
