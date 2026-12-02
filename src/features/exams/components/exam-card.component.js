@@ -399,12 +399,12 @@ export function renderAdminExamCard({ exam, resultsCount = 0, totalStudentsCount
 
           <button
             type="button"
-            class="px-3 py-1.5 rounded-lg bg-[#182336] hover:bg-[#202e47] text-slate-300 border border-[#273856] text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer"
-            onclick="showToast('معاينة ورقة الأسئلة جاهزة للطباعة 📄', 'info')"
-            title="معاينة ورقة الأسئلة"
+            class="btn-admin-preview-exam px-3 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+            data-admin-preview-exam="${escapeHtml(exam.id)}"
+            title="معاينة الامتحان والأسئلة"
           >
-            <i class="fa-solid fa-print text-xs"></i>
-            <span>معاينة للطباعة</span>
+            <i class="fa-solid fa-eye text-xs"></i>
+            <span>معاينة الامتحان والأسئلة</span>
           </button>
         </div>
 

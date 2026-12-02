@@ -15,7 +15,8 @@ export const EXAM_DETAILS_MODAL_ID = "adminExamDetailsModal";
  * @param {Array} [options.results=[]]
  * @returns {string}
  */
-export function renderExamDetailsContent({ exam, results = [] }) {
+export function renderExamDetailsContent({ exam, results = [], initialTab = "results" }) {
+  const showQuestionsFirst = initialTab === "questions";
   if (!exam) {
     return `<div class="p-6 text-center text-muted">لم يتم العثور على بيانات الامتحان.</div>`;
   }
@@ -137,16 +138,16 @@ export function renderExamDetailsContent({ exam, results = [] }) {
 
       <!-- Segmented View Tabs (Results vs Questions) -->
       <div class="academic-filter-tabs mb-3" style="margin-inline:0;">
-        <button type="button" class="academic-filter-btn active" data-exam-details-tab="results">
+        <button type="button" class="academic-filter-btn ${showQuestionsFirst ? "" : "active"}" data-exam-details-tab="results">
           <span>🎓 نتائج ومحاولات الطلاب (${attemptsCount})</span>
         </button>
-        <button type="button" class="academic-filter-btn" data-exam-details-tab="questions">
-          <span>📝 الأسئلة والمفتاح النموذجي (${totalQuestions})</span>
+        <button type="button" class="academic-filter-btn ${showQuestionsFirst ? "active" : ""}" data-exam-details-tab="questions">
+          <span>👁️ معاينة الامتحان والأسئلة (${totalQuestions})</span>
         </button>
       </div>
 
       <!-- TAB 1: Student Results Table -->
-      <div id="examDetailsTabResults" class="exam-details-tab-pane">
+      <div id="examDetailsTabResults" class="exam-details-tab-pane" style="${showQuestionsFirst ? "display:none;" : ""}">
         <div class="d-flex items-center justify-between mb-3 flex-wrap gap-2">
           <h4 class="font-extrabold text-sm m-0" style="color: var(--color-text-primary);">
             قائمة درجات الطلاب الفعلية (${attemptsCount}):
@@ -249,16 +250,30 @@ export function renderExamDetailsContent({ exam, results = [] }) {
         </div>
       </div>
 
-      <!-- TAB 2: Full Questions Breakdown (Initially Hidden) -->
-      <div id="examDetailsTabQuestions" class="exam-details-tab-pane" style="display:none;">
-        <div class="d-flex items-center justify-between mb-3">
-          <h4 class="font-extrabold text-sm" style="color: var(--color-text-primary);">
-            📝 تفاصيل الأسئلة ومفاتيح الإجابات النموذجية (${totalQuestions}):
-          </h4>
-          <span class="badge badge-neutral text-xs">🔐 عرض مخصص للمدير والمعلم</span>
+      <!-- TAB 2: Full Questions Breakdown & Admin Preview -->
+      <div id="examDetailsTabQuestions" class="exam-details-tab-pane" style="${showQuestionsFirst ? "display:block;" : "display:none;"}">
+        <div class="d-flex items-center justify-between mb-3 flex-wrap gap-2">
+          <div>
+            <h4 class="font-extrabold text-sm m-0" style="color: var(--color-text-primary);">
+              👁️ معاينة الامتحان والأسئلة (${totalQuestions} سؤال — ${totalScore} درجة):
+            </h4>
+            <span class="text-xs text-muted">يمكنك التبديل بين عرض نموذج الإجابة أو معاينة الورقة كما يراها الطالب</span>
+          </div>
+          <div class="d-flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              id="toggleAdminAnswerKeyBtn"
+              data-show-answers="true"
+              class="btn btn-sm btn-secondary"
+              style="font-size: 0.78rem;"
+            >
+              🙈 إخفاء نموذج الإجابة (معاينة كطالب)
+            </button>
+            <span class="badge badge-neutral text-xs">🔐 معاينة الأدمن</span>
+          </div>
         </div>
 
-        <div class="d-flex flex-col gap-3">
+        <div class="d-flex flex-col gap-3" id="adminExamQuestionsPreviewList">
           ${
             questions.length === 0
               ? `<div class="card text-center p-6 text-muted text-xs">لا توجد أسئلة مضافة لهذا الامتحان.</div>`
@@ -268,26 +283,27 @@ export function renderExamDetailsContent({ exam, results = [] }) {
                     const correctIdx = Number(q.correct) || 0;
                     const degree = Number(q.degree) || 1;
                     const options = Array.isArray(q.options) ? q.options : [];
+                    const explanation = (q.explanation || "").trim();
+                    const level = (q.level || "").trim();
 
                     return `
                     <div class="card p-4" style="border: 1px solid var(--color-border-subtle); background: var(--color-surface-elevated);">
                       <div class="d-flex items-center justify-between mb-2 flex-wrap gap-2">
-                        <div class="d-flex items-center gap-2">
+                        <div class="d-flex items-center gap-2 flex-wrap">
                           ${renderBadge({ text: `السؤال ${idx + 1}`, variant: "gold", className: "font-bold" })}
                           ${
                             isMcq
                               ? renderBadge({ text: "اختيار من متعدد", variant: "info", className: "text-xs" })
-                              : renderBadge({ text: "سؤال مقالي", variant: "neutral", className: "text-xs" })
+                              : renderBadge({ text: "سؤال مقالي / كود برمجي", variant: "neutral", className: "text-xs" })
                           }
+                          ${level ? `<span class="badge badge-outline text-xs">${escapeHtml(level)}</span>` : ""}
                         </div>
                         <span class="badge badge-outline text-xs" style="color: var(--color-text-secondary);">
                           ${degree} ${degree === 1 ? "درجة" : "درجات"}
                         </span>
                       </div>
 
-                      <h5 class="font-extrabold mb-3" style="font-size: 1.05rem; line-height: 1.5; color: var(--color-text-primary);">
-                        ${escapeHtml(q.question || "")}
-                      </h5>
+                      <div class="font-extrabold mb-3" style="font-size: 1rem; line-height: 1.7; color: var(--color-text-primary); white-space: pre-wrap;">${escapeHtml(q.question || "")}</div>
 
                       ${
                         isMcq
@@ -299,25 +315,40 @@ export function renderExamDetailsContent({ exam, results = [] }) {
                               const letter = letters[optIdx] || `#${optIdx + 1}`;
                               return `
                               <div
-                                class="d-flex items-center gap-2 p-2 px-3"
-                                style="border-radius: var(--radius-sm); border: 1px solid ${isCorrect ? "var(--color-success)" : "var(--color-border-subtle)"}; background: ${isCorrect ? "var(--color-bg-secondary)" : "transparent"};"
+                                class="d-flex items-center gap-2 p-2 px-3 ${isCorrect ? "admin-preview-correct-option" : ""}"
+                                data-is-correct="${isCorrect ? "true" : "false"}"
+                                style="border-radius: var(--radius-sm); border: 1px solid ${isCorrect ? "var(--color-success)" : "var(--color-border-subtle)"}; background: ${isCorrect ? "var(--color-bg-secondary)" : "transparent"}; transition: all 0.2s;"
                               >
-                                <span class="badge ${isCorrect ? "badge-success" : "badge-neutral"}" style="min-width: 24px; text-align: center;">
+                                <span class="badge ${isCorrect ? "badge-success" : "badge-neutral"} admin-preview-option-letter" style="min-width: 24px; text-align: center;">
                                   ${letter}
                                 </span>
-                                <span class="text-sm font-medium" style="flex: 1; color: var(--color-text-primary);">
-                                  ${escapeHtml(opt)}
-                                </span>
-                                ${isCorrect ? `<span class="badge badge-success text-xs">الإجابة النموذجية الصحيحة ✓</span>` : ""}
+                                <span class="text-sm font-medium" style="flex: 1; color: var(--color-text-primary); white-space: pre-wrap;">${escapeHtml(opt)}</span>
+                                ${isCorrect ? `<span class="badge badge-success text-xs admin-answer-key-el">الإجابة الصحيحة ✓</span>` : ""}
                               </div>
                             `;
                             })
                             .join("")}
                         </div>
+                        ${
+                          explanation
+                            ? `
+                          <div class="admin-answer-key-el mt-3 p-2.5 px-3 text-xs" style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: var(--radius-sm); color: var(--color-text-secondary);">
+                            <strong style="color: var(--color-success);">💡 الشرح النموذجي:</strong> ${escapeHtml(explanation)}
+                          </div>
+                        `
+                            : ""
+                        }
                       `
                           : `
                         <div class="p-3" style="background: var(--color-bg-secondary); border-radius: var(--radius-sm); border-inline-start: 3px solid var(--color-primary);">
-                          <span class="text-xs text-muted font-bold d-block">إجابة مقالية يكتبها الطالب في مربع نصي حر.</span>
+                          <span class="text-xs text-muted font-bold d-block mb-2">💻 مساحة كتابة الإجابة / الكود (كما تظهر للطالب):</span>
+                          <textarea
+                            class="form-control text-xs"
+                            rows="4"
+                            disabled
+                            placeholder="# يكتب الطالب الكود البرمجي أو الإجابة المقالية هنا ثم يُصححها المحاضر..."
+                            style="font-family: monospace; direction: ltr; text-align: left; opacity: 0.75; resize: none;"
+                          ></textarea>
                         </div>
                       `
                       }

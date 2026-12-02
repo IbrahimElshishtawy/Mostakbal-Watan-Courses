@@ -1375,11 +1375,19 @@ export const ExamController = {
       this.renderAdminView(container);
     });
 
-    // 8. View Exam Details Buttons
+    // 8. Preview Exam & Questions Buttons (Admin direct preview)
+    container.querySelectorAll("[data-admin-preview-exam]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const examId = btn.getAttribute("data-admin-preview-exam");
+        this.openExamDetailsModal(examId, "questions");
+      });
+    });
+
+    // 8b. View Exam Details Buttons
     container.querySelectorAll("[data-admin-view-exam]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const examId = btn.getAttribute("data-admin-view-exam");
-        this.openExamDetailsModal(examId);
+        this.openExamDetailsModal(examId, "results");
       });
     });
 
@@ -1760,13 +1768,13 @@ export const ExamController = {
    * Opens the admin details modal with complete questions and live analytics.
    * @param {string} examId
    */
-  async openExamDetailsModal(examId) {
+  async openExamDetailsModal(examId, initialTab = "results") {
     this.ensureAdminModals();
     openModal(EXAM_DETAILS_MODAL_ID);
 
     const bodySlot = document.getElementById("adminExamDetailsBodySlot");
     if (bodySlot) {
-      setHtml(bodySlot, renderLoader({ text: "جاري تحميل تفاصيل الامتحان والنتائج... ⏳" }));
+      setHtml(bodySlot, renderLoader({ text: "جاري تحميل تفاصيل الامتحان والأسئلة... ⏳" }));
     }
 
     try {
@@ -1776,7 +1784,33 @@ export const ExamController = {
       ]);
 
       if (bodySlot) {
-        setHtml(bodySlot, renderExamDetailsContent({ exam, results }));
+        setHtml(bodySlot, renderExamDetailsContent({ exam, results, initialTab }));
+
+        // 0. Bind Toggle Answer Key button (Admin Preview vs Student View)
+        const toggleAnsBtn = bodySlot.querySelector("#toggleAdminAnswerKeyBtn");
+        if (toggleAnsBtn) {
+          toggleAnsBtn.addEventListener("click", () => {
+            const currentlyShowing = toggleAnsBtn.getAttribute("data-show-answers") === "true";
+            const nextShowing = !currentlyShowing;
+            toggleAnsBtn.setAttribute("data-show-answers", String(nextShowing));
+            toggleAnsBtn.innerHTML = nextShowing
+              ? "🙈 إخفاء نموذج الإجابة (معاينة كطالب)"
+              : "✅ إظهار نموذج الإجابة والشرح";
+
+            bodySlot.querySelectorAll(".admin-answer-key-el").forEach((el) => {
+              el.style.display = nextShowing ? "" : "none";
+            });
+            bodySlot.querySelectorAll(".admin-preview-correct-option").forEach((optEl) => {
+              optEl.style.borderColor = nextShowing ? "var(--color-success)" : "var(--color-border-subtle)";
+              optEl.style.background = nextShowing ? "var(--color-bg-secondary)" : "transparent";
+              const letterEl = optEl.querySelector(".admin-preview-option-letter");
+              if (letterEl) {
+                letterEl.classList.toggle("badge-success", nextShowing);
+                letterEl.classList.toggle("badge-neutral", !nextShowing);
+              }
+            });
+          });
+        }
 
         // 1. Bind inner edit button
         bodySlot.querySelector("[data-details-edit-exam]")?.addEventListener("click", () => {

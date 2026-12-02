@@ -74,6 +74,14 @@ export function renderAdminExamsTable(exams, resultsMap = {}) {
                     <div class="flex items-center justify-center gap-1.5">
                       <button
                         type="button"
+                        class="btn-admin-preview-exam px-2.5 py-1 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                        data-admin-preview-exam="${escapeHtml(exam.id)}"
+                        title="معاينة الامتحان والأسئلة"
+                      >
+                        <i class="fa-solid fa-eye"></i>
+                      </button>
+                      <button
+                        type="button"
                         class="btn-admin-view-exam px-2.5 py-1 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/20 rounded-lg text-xs font-bold transition-all cursor-pointer"
                         data-admin-view-exam="${escapeHtml(exam.id)}"
                         title="رصد الدرجات والتفاصيل"
