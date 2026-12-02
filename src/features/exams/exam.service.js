@@ -220,6 +220,15 @@ export const ExamService = {
         throw new Error("هذا الامتحان غير متاح حالياً.");
       }
 
+      // Check startDate if present (prevent opening exam before scheduled start)
+      if (examData.startDate || examData.startAt) {
+        const startVal = examData.startDate || examData.startAt;
+        const startObj = startVal.toDate ? startVal.toDate() : new Date(startVal);
+        if (!isNaN(startObj.getTime()) && Date.now() < startObj.getTime()) {
+          throw new Error("لم يبدأ موعد هذا الامتحان بعد.");
+        }
+      }
+
       // Check deadline if present
       if (examData.deadline || examData.endAt) {
         const deadlineVal = examData.deadline || examData.endAt;
@@ -350,7 +359,7 @@ export const ExamService = {
   /**
    * Submits student answers for server-side evaluation with resilient direct Firestore fallback.
    */
-  async submitExam(examId, answers, totalQuestions = null) {
+  async submitExam(examId, answers, totalQuestions = null, antiCheatReport = null) {
     let answersArray = answers;
     if (!Array.isArray(answers)) {
       const len = totalQuestions || Math.max(...Object.keys(answers || {}).map(Number), -1) + 1;
@@ -363,7 +372,7 @@ export const ExamService = {
 
     if (FEATURES.USE_CLOUD_FUNCTIONS) {
       try {
-        return await callApi("submitExam", { examId, answers: answersArray });
+        return await callApi("submitExam", { examId, answers: answersArray, antiCheat: antiCheatReport });
       } catch (err) {
         console.warn("Cloud function submitExam unavailable, attempting direct Firestore grading fallback:", err?.message || err);
       }
@@ -470,6 +479,12 @@ export const ExamService = {
         totalQuestions: questions.length,
         essayScores,
         wrongAnswers,
+        antiCheat: antiCheatReport || {
+          violationCount: 0,
+          maxViolations: 3,
+          autoSubmittedByAntiCheat: false,
+          events: []
+        },
         status: hasEssay ? "pending_essay" : "graded",
         submittedAt: serverTimestamp()
       };

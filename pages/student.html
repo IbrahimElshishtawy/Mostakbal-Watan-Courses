@@ -246,7 +246,7 @@
       const ts = Date.now();
       // Lazy feature loaders with promise caching
       const lazyLoaders = {
-        exams: () => import(`../src/features/exams/exam.controller.js?v=3.6.6&t=${ts}`).then((m) => m.ExamController),
+        exams: () => import(`../src/features/exams/exam.controller.js?v=3.8.0&t=${ts}`).then((m) => m.ExamController),
         tasks: () => import(`../src/features/assignments/assignment.controller.js?v=3.6.6&t=${ts}`).then((m) => m.AssignmentController),
         adventure: () => import(`../src/features/python-adventure/python-adventure.controller.js?v=3.6.4&t=${ts}`).then((m) => m.PythonAdventureController),
         problemSolving: () => import(`../src/features/problem-solving/problem-solving.controller.js?v=3.5.8&t=${ts}`).then((m) => m.ProblemSolvingController),

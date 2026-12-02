@@ -1,5 +1,5 @@
 // src/features/exams/exam.controller.js
-import { ExamService } from "./exam.service.js";
+import { ExamService } from "./exam.service.js?v=3.8.0";
 import { examState } from "./exam.state.js";
 import { renderStudentExamCard, renderTeacherExamCard, renderAdminExamCard } from "./components/exam-card.component.js?v=3.7.0";
 import { renderExamTimer } from "./components/exam-timer.component.js";
@@ -25,7 +25,7 @@ import {
   STUDENT_EXAM_DETAILS_MODAL_ID,
   renderPreExamConfirmationModal,
   PRE_EXAM_CONFIRM_MODAL_ID
-} from "./components/exam-details.component.js?v=3.7.0";
+} from "./components/exam-details.component.js?v=3.8.0";
 import {
   renderExamEssayGradingModal,
   renderEssayGradingContent,
@@ -72,8 +72,10 @@ let activeAdminContainer = null;
 let currentExpandedQuestion = null;
 let draggedQuestionIdx = null;
 
-// Anti-Cheat Telemetry & Deterrent Listeners State
+// Anti-Cheat Telemetry & Proctoring State
+const MAX_ANTI_CHEAT_VIOLATIONS = 3;
 let examTelemetryEvents = [];
+let antiCheatViolationCount = 0;
 let antiCheatAttached = false;
 let handleVisibilityChange = null;
 let handleWindowBlur = null;
@@ -81,7 +83,12 @@ let handleBeforeUnload = null;
 let handleOnline = null;
 let handleOffline = null;
 let handleFullscreenChange = null;
-let lastBlurWarning = 0;
+let handleKeyDownBlock = null;
+let handleClipboardBlock = null;
+let handleContextMenuBlock = null;
+let handleDropBlock = null;
+let lastViolationTimestamp = 0;
+let wasFullscreenEntered = false;
 
 export const ExamController = {
   /**
@@ -421,8 +428,15 @@ export const ExamController = {
       examState.set("isNavigatorCollapsed", false);
       examState.set("activeAttempt", attemptData);
 
-      // 3. Attach Anti-Cheat & Network Telemetry Listeners
-      this.attachAntiCheatListeners(examId);
+      // 3. Attach Strict Anti-Cheat & Network Telemetry Listeners
+      this.attachAntiCheatListeners(examId, currentStudent);
+
+      // Try requesting fullscreen automatically (best-effort)
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      } catch (_) {}
 
       // 4. Render Exam Mode Shell
       this.renderExamModeView(activeContainer, examId, currentStudent);
@@ -446,62 +460,175 @@ export const ExamController = {
   },
 
   /**
-   * Attaches non-intrusive anti-cheat telemetry and network monitoring listeners.
+   * Attaches strict anti-cheat proctoring (3-strikes auto-submit, paste/copy/DevTools lock)
+   * and network monitoring listeners.
    */
-  attachAntiCheatListeners(examId) {
+  attachAntiCheatListeners(examId, currentStudent) {
     if (antiCheatAttached) return;
     antiCheatAttached = true;
-    examTelemetryEvents = [];
+    wasFullscreenEntered = Boolean(document.fullscreenElement);
+
+    const studentUid = currentStudent?.uid || currentStudent?.id || currentStudent?.firestoreId || "";
+    const violationStorageKey = `exam_anticheat_${studentUid}_${examId}`;
+    const savedState = StorageUtils.get(violationStorageKey, null);
+    antiCheatViolationCount = Number(savedState?.violationCount || 0);
+    examTelemetryEvents = Array.isArray(savedState?.events) ? savedState.events : [];
+
+    const persistViolations = () => {
+      StorageUtils.set(violationStorageKey, {
+        violationCount: antiCheatViolationCount,
+        events: examTelemetryEvents.slice(-25)
+      });
+    };
+
+    const updateAntiCheatBadge = () => {
+      const badge = document.getElementById("examAntiCheatBadge");
+      if (!badge) return;
+      badge.className = `badge font-bold text-xs ${
+        antiCheatViolationCount >= 2
+          ? "badge-danger"
+          : antiCheatViolationCount === 1
+          ? "badge-warning"
+          : "badge-success"
+      }`;
+      badge.textContent = `🛡️ المراقبة مفعّلة · المخالفات: ${antiCheatViolationCount} / ${MAX_ANTI_CHEAT_VIOLATIONS}`;
+    };
+
+    const recordViolation = (type, label, { countAsStrike = true, debounceMs = 2500 } = {}) => {
+      if (this._isSubmittingExam) return;
+      const now = Date.now();
+      if (countAsStrike && now - lastViolationTimestamp < debounceMs) {
+        return;
+      }
+
+      examTelemetryEvents.push({ type, label, timestamp: now });
+
+      if (!countAsStrike) {
+        persistViolations();
+        showToast(`🚫 ${label}`, "warning", 3000);
+        return;
+      }
+
+      lastViolationTimestamp = now;
+      antiCheatViolationCount += 1;
+      persistViolations();
+      updateAntiCheatBadge();
+
+      if (antiCheatViolationCount >= MAX_ANTI_CHEAT_VIOLATIONS) {
+        showToast(
+          `🚨 تم رصد ${antiCheatViolationCount} مخالفات (${label})! سيتم تسليم الامتحان تلقائياً الآن.`,
+          "error",
+          6000
+        );
+        this.submitExamSession(examId, currentStudent, true, true);
+      } else {
+        const remaining = MAX_ANTI_CHEAT_VIOLATIONS - antiCheatViolationCount;
+        showToast(
+          `⚠️ تحذير مكافحة الغش (${antiCheatViolationCount}/${MAX_ANTI_CHEAT_VIOLATIONS}): ${label}. متبقي ${remaining} تحذير قبل التسليم التلقائي!`,
+          "error",
+          5000
+        );
+      }
+    };
 
     handleVisibilityChange = () => {
       if (document.hidden) {
-        examTelemetryEvents.push({ type: "tab_hidden", timestamp: Date.now() });
-        const now = Date.now();
-        if (now - lastBlurWarning > 6000) {
-          lastBlurWarning = now;
-          showToast("انتقلت خارج صفحة الامتحان. يُفضّل البقاء داخل صفحة الامتحان حتى الانتهاء.", "warning", 4000);
-        }
+        recordViolation("tab_hidden", "الخروج من تبويب الامتحان");
       } else {
-        examTelemetryEvents.push({ type: "tab_visible", timestamp: Date.now() });
+        examTelemetryEvents.push({ type: "tab_visible", label: "العودة للتبويب", timestamp: Date.now() });
+        persistViolations();
       }
     };
 
     handleWindowBlur = () => {
-      examTelemetryEvents.push({ type: "window_blur", timestamp: Date.now() });
-      const now = Date.now();
-      if (now - lastBlurWarning > 6000) {
-        lastBlurWarning = now;
-        showToast("انتقلت خارج صفحة الامتحان. يُفضّل البقاء داخل صفحة الامتحان حتى الانتهاء.", "warning", 4000);
-      }
+      recordViolation("window_blur", "الانتقال لنافذة أو تطبيق آخر");
     };
 
     handleBeforeUnload = (e) => {
-      const msg = "أنت داخل امتحان حاليًا. التأكد من خروجك قد يؤدي إلى فقدان تقدمك.";
+      const msg = "أنت داخل امتحان حاليًا. خروجك من الصفحة سيُسجَّل كمخالفة.";
       e.preventDefault();
       e.returnValue = msg;
       return msg;
     };
 
     handleOffline = () => {
-      examTelemetryEvents.push({ type: "network_offline", timestamp: Date.now() });
+      examTelemetryEvents.push({ type: "network_offline", label: "انقطاع الإنترنت", timestamp: Date.now() });
+      persistViolations();
       showToast("⚠️ اتصال الإنترنت غير مستقر. حاول إعادة الاتصال.", "warning", 6000);
     };
 
     handleOnline = () => {
-      examTelemetryEvents.push({ type: "network_online", timestamp: Date.now() });
+      examTelemetryEvents.push({ type: "network_online", label: "عودة الإنترنت", timestamp: Date.now() });
+      persistViolations();
       showToast("✅ تمت استعادة الاتصال بالإنترنت.", "success", 3000);
     };
 
     handleFullscreenChange = () => {
+      const btn = document.getElementById("btnToggleFullscreen");
       if (!document.fullscreenElement) {
-        examTelemetryEvents.push({ type: "fullscreen_exit", timestamp: Date.now() });
-        const btn = document.getElementById("btnToggleFullscreen");
         if (btn) btn.innerHTML = "<span>⛶ ملء الشاشة</span>";
+        if (wasFullscreenEntered) {
+          recordViolation("fullscreen_exit", "الخروج من وضع ملء الشاشة", { debounceMs: 1500 });
+        }
       } else {
-        examTelemetryEvents.push({ type: "fullscreen_enter", timestamp: Date.now() });
-        const btn = document.getElementById("btnToggleFullscreen");
+        wasFullscreenEntered = true;
+        examTelemetryEvents.push({ type: "fullscreen_enter", label: "دخول ملء الشاشة", timestamp: Date.now() });
+        persistViolations();
         if (btn) btn.innerHTML = "<span>🗗 تصغير الشاشة</span>";
       }
+    };
+
+    handleKeyDownBlock = (e) => {
+      const key = (e.key || "").toLowerCase();
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+      // Block DevTools (F12, Ctrl+Shift+I/J/C), View Source (Ctrl+U), Print (Ctrl+P), PrintScreen
+      const isDevToolsShortcut =
+        e.key === "F12" ||
+        (ctrlOrMeta && e.shiftKey && ["i", "j", "c"].includes(key)) ||
+        (ctrlOrMeta && ["u", "p"].includes(key)) ||
+        e.key === "PrintScreen";
+
+      if (isDevToolsShortcut) {
+        e.preventDefault();
+        e.stopPropagation();
+        recordViolation("devtools_or_print_shortcut", "محاولة فتح أدوات المطور أو طباعة/تصوير الامتحان");
+        return;
+      }
+
+      // Block Copy / Cut / Paste shortcuts everywhere (including coding textarea)
+      if (ctrlOrMeta && ["c", "v", "x"].includes(key)) {
+        e.preventDefault();
+        e.stopPropagation();
+        const isPaste = key === "v";
+        recordViolation(
+          isPaste ? "paste_attempt" : "copy_attempt",
+          isPaste ? "محاولة لصق نص أو كود داخل الامتحان" : "محاولة نسخ محتوى الامتحان",
+          { countAsStrike: isPaste, debounceMs: 2000 }
+        );
+      }
+    };
+
+    handleClipboardBlock = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const isPaste = e.type === "paste";
+      recordViolation(
+        isPaste ? "paste_attempt" : `${e.type}_attempt`,
+        isPaste ? "محاولة لصق كود أو نص داخل الامتحان" : "النسخ والقص ممنوعان أثناء الامتحان",
+        { countAsStrike: isPaste, debounceMs: 2000 }
+      );
+    };
+
+    handleDropBlock = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      recordViolation("drop_attempt", "محاولة سحب وإفلات نص داخل الامتحان", { countAsStrike: true, debounceMs: 2000 });
+    };
+
+    handleContextMenuBlock = (e) => {
+      e.preventDefault();
+      showToast("🚫 القائمة المختصرة (Right-Click) معطّلة أثناء الامتحان.", "info", 2000);
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -510,6 +637,12 @@ export const ExamController = {
     window.addEventListener("offline", handleOffline);
     window.addEventListener("online", handleOnline);
     document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("keydown", handleKeyDownBlock, true);
+    document.addEventListener("paste", handleClipboardBlock, true);
+    document.addEventListener("copy", handleClipboardBlock, true);
+    document.addEventListener("cut", handleClipboardBlock, true);
+    document.addEventListener("drop", handleDropBlock, true);
+    document.addEventListener("contextmenu", handleContextMenuBlock, true);
   },
 
   /**
@@ -550,12 +683,26 @@ export const ExamController = {
     const isLastQuestion = currentIndex === questions.length - 1;
 
     const shellHtml = `
-      <div class="exam-mode-shell">
-        <!-- Header: Title, Fullscreen, Review, Official Timer, Progress -->
+      <div class="exam-mode-shell" style="user-select: none; -webkit-user-select: none;">
+        <!-- Header: Title, Anti-Cheat Status, Fullscreen, Review, Official Timer, Progress -->
         <header class="exam-mode-header mb-5">
           <div class="d-flex items-center justify-between flex-wrap gap-3 mb-3">
             <div class="exam-title-badge-group">
-              <span class="badge badge-gold font-bold mb-1">جلسة امتحان رسمية</span>
+              <div class="d-flex items-center gap-2 flex-wrap mb-1">
+                <span class="badge badge-gold font-bold">جلسة امتحان رسمية</span>
+                <span
+                  id="examAntiCheatBadge"
+                  class="badge font-bold text-xs ${
+                    antiCheatViolationCount >= 2
+                      ? "badge-danger"
+                      : antiCheatViolationCount === 1
+                      ? "badge-warning"
+                      : "badge-success"
+                  }"
+                >
+                  🛡️ المراقبة مفعّلة · المخالفات: ${antiCheatViolationCount} / ${MAX_ANTI_CHEAT_VIOLATIONS}
+                </span>
+              </div>
               <h2 class="exam-mode-title m-0">${escapeHtml(examData.title || "الامتحان")}</h2>
             </div>
 
@@ -996,7 +1143,7 @@ export const ExamController = {
   /**
    * Submits student exam answers for server evaluation.
    */
-  async submitExamSession(examId, currentStudent, isAuto = false) {
+  async submitExamSession(examId, currentStudent, isAuto = false, isAntiCheatAuto = false) {
     if (this._isSubmittingExam) return;
     this._isSubmittingExam = true;
 
@@ -1046,12 +1193,20 @@ export const ExamController = {
           : Number(val);
       });
 
-      const result = await ExamService.submitExam(examId, answersArray, questions.length);
+      const antiCheatReport = {
+        violationCount: antiCheatViolationCount,
+        maxViolations: MAX_ANTI_CHEAT_VIOLATIONS,
+        autoSubmittedByAntiCheat: Boolean(isAntiCheatAuto),
+        events: examTelemetryEvents.slice(-25)
+      };
 
-      // Clear draft & active session
+      const result = await ExamService.submitExam(examId, answersArray, questions.length, antiCheatReport);
+
+      // Clear draft, anti-cheat state & active session
       const studentUid = currentStudent?.uid || currentStudent?.id || currentStudent?.firestoreId || "";
       const draftKey = `${STORAGE_KEYS.EXAM_DRAFT_PREFIX}${studentUid}_${examId}`;
       StorageUtils.remove(draftKey);
+      StorageUtils.remove(`exam_anticheat_${studentUid}_${examId}`);
       StorageUtils.remove(STORAGE_KEYS.CURRENT_EXAM);
 
       this.cleanupExamSession();
@@ -1160,7 +1315,17 @@ export const ExamController = {
       if (handleOffline) window.removeEventListener("offline", handleOffline);
       if (handleOnline) window.removeEventListener("online", handleOnline);
       if (handleFullscreenChange) document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      if (handleKeyDownBlock) document.removeEventListener("keydown", handleKeyDownBlock, true);
+      if (handleClipboardBlock) {
+        document.removeEventListener("paste", handleClipboardBlock, true);
+        document.removeEventListener("copy", handleClipboardBlock, true);
+        document.removeEventListener("cut", handleClipboardBlock, true);
+      }
+      if (handleDropBlock) document.removeEventListener("drop", handleDropBlock, true);
+      if (handleContextMenuBlock) document.removeEventListener("contextmenu", handleContextMenuBlock, true);
       antiCheatAttached = false;
+      antiCheatViolationCount = 0;
+      wasFullscreenEntered = false;
       examTelemetryEvents = [];
     }
   },

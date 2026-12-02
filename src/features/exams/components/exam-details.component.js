@@ -173,6 +173,7 @@ export function renderExamDetailsContent({ exam, results = [], initialTab = "res
                 <th scope="col" style="text-align: center;">الدرجة</th>
                 <th scope="col" style="text-align: center;">النسبة</th>
                 <th scope="col" style="text-align: center;">الحالة</th>
+                <th scope="col" style="text-align: center;">المراقبة</th>
                 <th scope="col" style="text-align: center;">وقت التسليم</th>
                 <th scope="col" style="text-align: center;">الإجراءات</th>
               </tr>
@@ -180,7 +181,7 @@ export function renderExamDetailsContent({ exam, results = [], initialTab = "res
             <tbody id="examResultsTableBody">
               ${
                 results.length === 0
-                  ? `<tr><td colspan="8" class="text-center p-5 text-muted">لا توجد محاولات تسليم لهذا الامتحان حتى الآن.</td></tr>`
+                  ? `<tr><td colspan="9" class="text-center p-5 text-muted">لا توجد محاولات تسليم لهذا الامتحان حتى الآن.</td></tr>`
                   : results
                       .map((r, idx) => {
                         const score = Number(r.score || r.total || 0);
@@ -193,6 +194,18 @@ export function renderExamDetailsContent({ exam, results = [], initialTab = "res
                           : isPassed
                           ? `<span class="badge badge-success text-xs font-bold">ناجح ✓</span>`
                           : `<span class="badge badge-danger text-xs font-bold">راسب</span>`;
+
+                        const antiCheat = r.antiCheat || {};
+                        const vCount = Number(antiCheat.violationCount || 0);
+                        const vEvents = Array.isArray(antiCheat.events) ? antiCheat.events : [];
+                        const vTooltip = vEvents.length > 0
+                          ? vEvents.map((ev) => ev.label || ev.type).join(" | ")
+                          : "لا توجد مخالفات مسجلة";
+                        const integrityBadge = antiCheat.autoSubmittedByAntiCheat
+                          ? `<span class="badge badge-danger text-xs font-bold" title="${escapeHtml(vTooltip)}">🚨 تسليم تلقائي (${vCount})</span>`
+                          : vCount > 0
+                          ? `<span class="badge badge-warning text-xs font-bold" title="${escapeHtml(vTooltip)}">⚠️ ${vCount} مخالفة</span>`
+                          : `<span class="badge badge-success text-xs" title="${escapeHtml(vTooltip)}">🛡️ سليم</span>`;
 
                         const hasEssay = questions.some((q) => q.type === "essay");
 
@@ -217,6 +230,9 @@ export function renderExamDetailsContent({ exam, results = [], initialTab = "res
                             </td>
                             <td style="text-align: center;">
                               ${statusBadge}
+                            </td>
+                            <td style="text-align: center;">
+                              ${integrityBadge}
                             </td>
                             <td style="text-align: center; font-size: 0.75rem; color: var(--color-text-secondary);">
                               ${r.submittedAt ? formatDate(r.submittedAt) : "—"}

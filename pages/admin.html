@@ -170,7 +170,7 @@
       const ts = Date.now();
       const lazyLoaders = {
         students: () => import(`../src/features/students/students.controller.js?v=3.5.3&t=${ts}`).then((m) => m.StudentsController),
-        exams: () => import(`../src/features/exams/exam.controller.js?v=3.7.0&t=${ts}`).then((m) => m.ExamController),
+        exams: () => import(`../src/features/exams/exam.controller.js?v=3.8.0&t=${ts}`).then((m) => m.ExamController),
         profile: () => import(`../src/features/profile/profile.controller.js?v=3.5.3&t=${ts}`).then((m) => m.ProfileController),
         gamification: () => import(`../src/features/gamification/gamification.controller.js?v=3.5.3&t=${ts}`).then((m) => m.GamificationController)
       };
