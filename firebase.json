@@ -37,6 +37,8 @@
         "scripts/**",
         "skills/**",
         "docs/**",
+        "scratch/**",
+        "**/*.xlsx",
         "**/*.log",
         "*-adminsdk-*.json"
       ],
@@ -118,6 +120,8 @@
         "scripts/**",
         "skills/**",
         "docs/**",
+        "scratch/**",
+        "**/*.xlsx",
         "**/*.log",
         "*-adminsdk-*.json"
       ],
