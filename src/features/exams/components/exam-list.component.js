@@ -1,6 +1,6 @@
 // src/features/exams/components/exam-list.component.js
 import { escapeHtml } from "../../../shared/utils/dom.utils.js";
-import { renderAdminExamCard } from "./exam-card.component.js";
+import { renderAdminExamCard } from "./exam-card.component.js?v=3.7.0";
 import { renderExamFilters } from "./exam-filters.component.js";
 import { renderExamStatusBadge } from "./exam-status-badge.component.js";
 import { formatDate } from "../../../shared/utils/date.utils.js";

@@ -199,7 +199,7 @@
       // Lazy feature loaders with promise caching
       const ts = Date.now();
       const lazyLoaders = {
-        exams: () => import(`../src/features/exams/exam.controller.js?v=3.6.6&t=${ts}`).then((m) => m.ExamController),
+        exams: () => import(`../src/features/exams/exam.controller.js?v=3.7.0&t=${ts}`).then((m) => m.ExamController),
         assignments: () => import(`../src/features/assignments/assignment.controller.js?v=3.6.6&t=${ts}`).then((m) => m.AssignmentController),
         students: () => import(`../src/features/students/students.controller.js?v=3.5.3&t=${ts}`).then((m) => m.StudentsController),
         attendance: () => import(`../src/features/attendance/attendance.controller.js?v=3.5.3&t=${ts}`).then((m) => m.AttendanceController),
